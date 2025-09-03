@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive ROI Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Chosen Palette: Warm Neutrals -->
+    <!-- Application Structure Plan: The application is structured as a multi-step wizard to guide users through the complex process of ROI analysis in a manageable, sequential way. This task-oriented flow (Details -> Costs -> Benefits -> Risks -> Summary) is more intuitive than a single long form, preventing user overwhelm and ensuring data is entered logically. The final step is a dynamic dashboard that consolidates all inputs into key metrics and visualizations. This dashboard-centric approach is chosen for its ability to provide an immediate, high-level understanding of the investment's potential, making it easy for stakeholders to grasp the business case. User interaction is centered on real-time feedback; as figures are entered, the summary dashboard updates instantly, allowing for scenario planning and immediate impact analysis. -->
+    <!-- Visualization & Content Choices: 
+        - Initiative Details: Goal: Inform -> Method: Standard HTML form inputs. Justification: Simple and universally understood for basic text entry.
+        - Cost/Benefit/Risk Analysis: Goal: Organize -> Method: Dynamically generated HTML tables where users can add/remove rows. Interaction: Users input data, and JS event listeners trigger real-time calculations. Justification: This provides flexibility for varying numbers of line items and keeps related data grouped cleanly.
+        - Summary Dashboard - Key Metrics (ROI, Payback, Totals): Goal: Inform -> Method: Prominent "stat cards" styled with HTML/Tailwind. Interaction: Values update automatically. Justification: Highlights the most critical outputs for quick decision-making.
+        - Summary Dashboard - Financial Projection Chart: Goal: Compare/Change -> Viz: Line Chart. Interaction: A slider allows users to adjust the analysis period (1-5 years), which dynamically updates the chart's data and x-axis. Justification: A line chart is the most effective way to visualize the relationship between cumulative costs and benefits over time, clearly showing the break-even point and long-term value. Library: Chart.js (Canvas).
+        - CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .step-indicator { transition: all 0.3s ease; }
+        .step-content { display: none; }
+        .step-content.active { display: block; }
+        .table-input { @apply w-full px-2 py-1 bg-gray-50 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-400; }
+        .add-btn { @apply px-4 py-1 text-sm bg-indigo-500 text-white rounded-md hover:bg-indigo-600 transition-colors; }
+        .remove-btn { @apply px-2 py-1 text-xs bg-red-500 text-white rounded-full hover:bg-red-600; }
+        .nav-btn { @apply px-6 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-800 disabled:bg-gray-300 transition-colors; }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+            max-height: 50vh;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Interactive ROI Calculator</h1>
+            <p class="text-gray-600 mt-2">A data-driven tool for capital allocation in software initiatives.</p>
+        </header>
+
+        <div class="bg-white p-6 rounded-2xl shadow-lg w-full max-w-6xl mx-auto">
+            <!-- Step Indicators -->
+            <div id="step-indicators" class="flex items-center justify-center border-b border-gray-200 pb-4 mb-6 space-x-4 md:space-x-8">
+                <div class="step-indicator text-center" data-step="1">
+                    <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-bold text-lg">1</div>
+                    <p class="text-xs md:text-sm mt-1">Details</p>
+                </div>
+                <div class="flex-1 h-1 bg-gray-200 rounded-full"></div>
+                <div class="step-indicator text-center" data-step="2">
+                    <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-bold text-lg">2</div>
+                    <p class="text-xs md:text-sm mt-1">Costs</p>
+                </div>
+                <div class="flex-1 h-1 bg-gray-200 rounded-full"></div>
+                <div class="step-indicator text-center" data-step="3">
+                    <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-bold text-lg">3</div>
+                    <p class="text-xs md:text-sm mt-1">Benefits</p>
+                </div>
+                <div class="flex-1 h-1 bg-gray-200 rounded-full"></div>
+                <div class="step-indicator text-center" data-step="4">
+                    <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-bold text-lg">4</div>
+                    <p class="text-xs md:text-sm mt-1">Risks</p>
+                </div>
+                <div class="flex-1 h-1 bg-gray-200 rounded-full"></div>
+                <div class="step-indicator text-center" data-step="5">
+                    <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-bold text-lg">5</div>
+                    <p class="text-xs md:text-sm mt-1">Summary</p>
+                </div>
+            </div>
+
+            <!-- Step Content -->
+            <div id="steps-container">
+                <!-- Step 1: Initiative Details -->
+                <div class="step-content" data-step="1">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Step 1: Initiative Details</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label for="initiativeName" class="block text-sm font-medium text-gray-600 mb-1">Initiative Name</label>
+                            <input type="text" id="initiativeName" class="table-input w-full" placeholder="e.g., Core Platform Performance Optimization">
+                        </div>
+                        <div>
+                            <label for="sponsor" class="block text-sm font-medium text-gray-600 mb-1">Sponsor/Department</label>
+                            <input type="text" id="sponsor" class="table-input w-full" placeholder="e.g., Engineering Team Alpha">
+                        </div>
+                        <div>
+                            <label for="description" class="block text-sm font-medium text-gray-600 mb-1">Description & Strategic Alignment</label>
+                            <textarea id="description" class="table-input w-full" rows="4" placeholder="Briefly describe the proposed investment and its alignment with business goals..."></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2: Cost Analysis -->
+                <div class="step-content" data-step="2">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Step 2: Cost Analysis</h2>
+                    <div class="space-y-6">
+                        <div>
+                            <h3 class="font-semibold mb-2">One-Time Costs</h3>
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr>
+                                        <th class="p-2 text-left font-medium">Description</th>
+                                        <th class="p-2 text-left font-medium w-40">Estimated Cost ($)</th>
+                                        <th class="p-2 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="oneTimeCostsBody"></tbody>
+                            </table>
+                            <button onclick="addRow('oneTimeCostsBody', 'one-time')" class="add-btn mt-2">Add One-Time Cost</button>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold mb-2">Recurring Annual Costs</h3>
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr>
+                                        <th class="p-2 text-left font-medium">Description</th>
+                                        <th class="p-2 text-left font-medium w-40">Estimated Cost ($)</th>
+                                        <th class="p-2 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recurringCostsBody"></tbody>
+                            </table>
+                            <button onclick="addRow('recurringCostsBody', 'recurring-cost')" class="add-btn mt-2">Add Recurring Cost</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Benefit Analysis -->
+                <div class="step-content" data-step="3">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Step 3: Benefit Analysis</h2>
+                     <div class="space-y-6">
+                        <div>
+                            <h3 class="font-semibold mb-2">Tangible Annual Benefits</h3>
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr>
+                                        <th class="p-2 text-left font-medium">Description</th>
+                                        <th class="p-2 text-left font-medium w-40">Estimated Benefit ($)</th>
+                                        <th class="p-2 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tangibleBenefitsBody"></tbody>
+                            </table>
+                            <button onclick="addRow('tangibleBenefitsBody', 'benefit')" class="add-btn mt-2">Add Tangible Benefit</button>
+                        </div>
+                        <div>
+                            <h3 class="font-semibold mb-2">Intangible Benefits</h3>
+                            <p class="text-sm text-gray-600 mb-2">Describe the non-financial gains. These are crucial for the qualitative assessment.</p>
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr>
+                                        <th class="p-2 text-left font-medium">Description</th>
+                                        <th class="p-2 w-10"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="intangibleBenefitsBody"></tbody>
+                            </table>
+                            <button onclick="addRow('intangibleBenefitsBody', 'intangible')" class="add-btn mt-2">Add Intangible Benefit</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 4: Risk Assessment -->
+                <div class="step-content" data-step="4">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Step 4: Risk Assessment</h2>
+                    <table class="w-full text-sm">
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="p-2 text-left font-medium">Risk Description</th>
+                                <th class="p-2 text-left font-medium w-32">Likelihood</th>
+                                <th class="p-2 text-left font-medium w-32">Impact</th>
+                                <th class="p-2 w-10"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="risksBody"></tbody>
+                    </table>
+                    <button onclick="addRow('risksBody', 'risk')" class="add-btn mt-2">Add Risk</button>
+                </div>
+
+                <!-- Step 5: Summary -->
+                <div class="step-content" data-step="5">
+                    <h2 class="text-2xl font-semibold mb-4 text-gray-700">Step 5: Executive Summary & Dashboard</h2>
+                    <p class="text-gray-600 mb-6">This dashboard provides a real-time analysis based on your inputs. Adjust the analysis period to see how it impacts the long-term value.</p>
+                    
+                    <div class="mb-8 p-4 bg-gray-100 rounded-lg">
+                        <label for="analysisPeriod" class="block text-sm font-medium text-gray-700">Analysis Period: <span id="analysisPeriodValue" class="font-bold">3</span> Years</label>
+                        <input type="range" id="analysisPeriod" min="1" max="5" value="3" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                        <div class="bg-indigo-50 p-4 rounded-lg shadow">
+                            <h3 class="text-sm font-medium text-indigo-800">Calculated ROI</h3>
+                            <p id="summaryROI" class="text-3xl font-bold text-indigo-900">0%</p>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-lg shadow">
+                            <h3 class="text-sm font-medium text-green-800">Payback Period</h3>
+                            <p id="summaryPayback" class="text-3xl font-bold text-green-900">N/A</p>
+                        </div>
+                        <div class="bg-red-50 p-4 rounded-lg shadow">
+                            <h3 class="text-sm font-medium text-red-800">Total Initial Investment</h3>
+                            <p id="summaryInvestment" class="text-3xl font-bold text-red-900">$0</p>
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-lg shadow">
+                            <h3 class="text-sm font-medium text-blue-800">Total 3-Year Benefit</h3>
+                            <p id="summaryBenefit" class="text-3xl font-bold text-blue-900">$0</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-lg shadow-inner border border-gray-200">
+                        <h3 class="font-semibold text-center mb-4">Cumulative Costs vs. Benefits</h3>
+                        <div class="chart-container">
+                            <canvas id="roiChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation Buttons -->
+            <div class="mt-8 pt-4 border-t border-gray-200 flex justify-between">
+                <button id="prevBtn" onclick="navigate(-1)" class="nav-btn">Previous</button>
+                <button id="nextBtn" onclick="navigate(1)" class="nav-btn">Next</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+let currentStep = 1;
+const totalSteps = 5;
+let roiChart;
+
+const stepPlaceholders = {
+    oneTimeCostsBody: [
+        { desc: 'Internal Engineering Labor', cost: '50000' },
+        { desc: 'Infrastructure & Cloud Services', cost: '5000' }
+    ],
+    recurringCostsBody: [
+        { desc: 'Annual Maintenance Labor', cost: '10000' },
+        { desc: 'Cloud Hosting', cost: '2000' }
+    ],
+    tangibleBenefitsBody: [
+        { desc: 'Increased ARR (Revenue)', cost: '30000' },
+        { desc: 'Operational Cost Reduction', cost: '15000' }
+    ],
+    intangibleBenefitsBody: [
+        { desc: 'Improved customer experience and loyalty' },
+        { desc: 'Enhanced platform security and compliance' }
+    ],
+    risksBody: [
+        { desc: 'Scope creep or feature bloat' },
+        { desc: 'Technical debt or quality issues' }
+    ]
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    showStep(currentStep);
+    initializeChart();
+    setupInitialRows();
+    document.getElementById('analysisPeriod').addEventListener('input', updateAllCalculations);
+    document.querySelector('#steps-container').addEventListener('input', updateAllCalculations);
+});
+
+function setupInitialRows() {
+    stepPlaceholders.oneTimeCostsBody.forEach(p => addRow('oneTimeCostsBody', 'one-time', p.desc, p.cost));
+    stepPlaceholders.recurringCostsBody.forEach(p => addRow('recurringCostsBody', 'recurring-cost', p.desc, p.cost));
+    stepPlaceholders.tangibleBenefitsBody.forEach(p => addRow('tangibleBenefitsBody', 'benefit', p.desc, p.cost));
+    stepPlaceholders.intangibleBenefitsBody.forEach(p => addRow('intangibleBenefitsBody', 'intangible', p.desc));
+    stepPlaceholders.risksBody.forEach(p => addRow('risksBody', 'risk', p.desc));
+    updateAllCalculations();
+}
+
+function showStep(stepNumber) {
+    document.querySelectorAll('.step-content').forEach(el => el.classList.remove('active'));
+    document.querySelector(`.step-content[data-step='${stepNumber}']`).classList.add('active');
+    updateStepIndicators(stepNumber);
+    updateNavButtons(stepNumber);
+    if (stepNumber === totalSteps) {
+        updateAllCalculations();
+    }
+}
+
+function updateStepIndicators(stepNumber) {
+    document.querySelectorAll('.step-indicator').forEach(indicator => {
+        const step = parseInt(indicator.dataset.step);
+        const circle = indicator.querySelector('div');
+        if (step < stepNumber) {
+            circle.classList.remove('bg-indigo-500', 'text-white', 'border-2', 'border-indigo-200');
+            circle.classList.add('bg-green-500', 'text-white');
+        } else if (step === stepNumber) {
+            circle.classList.remove('bg-green-500', 'text-white');
+            circle.classList.add('bg-indigo-500', 'text-white', 'border-2', 'border-indigo-200');
+        } else {
+            circle.classList.remove('bg-indigo-500', 'text-white', 'bg-green-500', 'border-2', 'border-indigo-200');
+             circle.classList.add('bg-gray-200', 'text-gray-500');
+        }
+    });
+}
+
+function updateNavButtons(stepNumber) {
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    prevBtn.disabled = stepNumber === 1;
+    nextBtn.textContent = stepNumber === totalSteps ? 'Finish' : 'Next';
+    if (stepNumber === totalSteps) {
+        nextBtn.onclick = () => alert("Summary Generated!");
+    } else {
+        nextBtn.onclick = () => navigate(1);
+    }
+}
+
+function navigate(direction) {
+    currentStep += direction;
+    if (currentStep > totalSteps) currentStep = totalSteps;
+    if (currentStep < 1) currentStep = 1;
+    showStep(currentStep);
+}
+
+function addRow(tbodyId, type, desc = '', cost = '') {
+    const tbody = document.getElementById(tbodyId);
+    const tr = document.createElement('tr');
+    tr.className = "border-b border-gray-100";
+    let html = '';
+    
+    switch (type) {
+        case 'one-time':
+        case 'recurring-cost':
+        case 'benefit':
+            html = `
+                <td class="p-1"><input type="text" class="table-input cost-description" placeholder="Description..." value="${desc}"></td>
+                <td class="p-1"><input type="number" class="table-input cost-value" placeholder="0.00" value="${cost}"></td>
+            `;
+            break;
+        case 'intangible':
+            html = `<td class="p-1" colspan="2"><input type="text" class="table-input" placeholder="Description..." value="${desc}"></td>`;
+            break;
+        case 'risk':
+            html = `
+                <td class="p-1"><input type="text" class="table-input" placeholder="Description..." value="${desc}"></td>
+                <td class="p-1">
+                    <select class="table-input">
+                        <option>Low</option><option selected>Medium</option><option>High</option>
+                    </select>
+                </td>
+                <td class="p-1">
+                    <select class="table-input">
+                        <option>Low</option><option selected>Medium</option><option>High</option>
+                    </select>
+                </td>
+            `;
+            break;
+    }
+
+    html += `<td class="p-1 text-center"><button class="remove-btn" onclick="this.closest('tr').remove(); updateAllCalculations();">&times;</button></td>`;
+    tr.innerHTML = html;
+    tbody.appendChild(tr);
+}
+
+
+function calculateTotal(tbodyId) {
+    let total = 0;
+    document.querySelectorAll(`#${tbodyId} .cost-value`).forEach(input => {
+        total += parseFloat(input.value) || 0;
+    });
+    return total;
+}
+
+function updateAllCalculations() {
+    const analysisPeriod = parseInt(document.getElementById('analysisPeriod').value);
+    document.getElementById('analysisPeriodValue').textContent = analysisPeriod;
+
+    const oneTimeCosts = calculateTotal('oneTimeCostsBody');
+    const recurringCosts = calculateTotal('recurringCostsBody');
+    const tangibleBenefits = calculateTotal('tangibleBenefitsBody');
+
+    const totalInvestment = oneTimeCosts;
+    const totalCosts = totalInvestment + (recurringCosts * analysisPeriod);
+    const totalBenefits = tangibleBenefits * analysisPeriod;
+    const netProfit = totalBenefits - totalCosts;
+
+    const roi = totalCosts > 0 ? (netProfit / totalCosts) * 100 : 0;
+    const paybackPeriod = tangibleBenefits > recurringCosts ? totalInvestment / (tangibleBenefits - recurringCosts) : Infinity;
+
+    document.getElementById('summaryROI').textContent = `${roi.toFixed(1)}%`;
+    document.getElementById('summaryPayback').textContent = isFinite(paybackPeriod) ? `${paybackPeriod.toFixed(1)} years` : 'N/A';
+    document.getElementById('summaryInvestment').textContent = `$${totalInvestment.toLocaleString()}`;
+    const summaryBenefitTitle = document.querySelector('#summaryBenefit').previousElementSibling;
+    summaryBenefitTitle.textContent = `Total ${analysisPeriod}-Year Benefit`;
+    document.getElementById('summaryBenefit').textContent = `$${totalBenefits.toLocaleString()}`;
+
+    updateChart(analysisPeriod, oneTimeCosts, recurringCosts, tangibleBenefits);
+}
+
+function initializeChart() {
+    const ctx = document.getElementById('roiChart').getContext('2d');
+    roiChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Cumulative Benefits',
+                    data: [],
+                    borderColor: 'rgb(74, 222, 128)',
+                    backgroundColor: 'rgba(74, 222, 128, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                },
+                {
+                    label: 'Cumulative Costs',
+                    data: [],
+                    borderColor: 'rgb(248, 113, 113)',
+                    backgroundColor: 'rgba(248, 113, 113, 0.1)',
+                    fill: true,
+                    tension: 0.3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '$' + value.toLocaleString();
+                        }
+                    }
+                }
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `${context.dataset.label}: $${context.parsed.y.toLocaleString()}`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+function updateChart(period, oneTimeCosts, recurringCosts, tangibleBenefits) {
+    const labels = ['Year 0'];
+    const costData = [oneTimeCosts];
+    const benefitData = [0];
+
+    for (let i = 1; i <= period; i++) {
+        labels.push(`Year ${i}`);
+        costData.push(oneTimeCosts + (recurringCosts * i));
+        benefitData.push(tangibleBenefits * i);
+    }
+    
+    roiChart.data.labels = labels;
+    roiChart.data.datasets[0].data = benefitData;
+    roiChart.data.datasets[1].data = costData;
+    roiChart.update();
+}
+
+</script>
+
+</body>
+</html>
